@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarSphere — Wellspring 100-Level E-books &amp; Tutorials</title>
+  <meta
+    name="description"
+    content="Clear 100-level science e-books and close, small-group tutorials for Wellspring University undergraduates."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23154c3a'/%3E%3Cpath d='M9 22.5v-11A2 2 0 0 1 11 9.5h12v15H11a2 2 0 0 0 0 4h12' fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' transform='translate(0,-2)'/%3E%3C/svg%3E"
+  />
+  <link rel="preload" as="image" href="assets/welcome-journey.jpg" />
+  <link rel="preload" as="image" href="assets/welcome-ebooks.jpg" />
+  <link rel="preload" as="image" href="assets/welcome-ready.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- Minimal Header (No admin links, no private app mentions) -->
+    <header class="site-header">
+      <a href="#top" class="brand-mark" id="brand-home-link" aria-label="Brand home">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+        </span>
+        <span id="brand-name-text">ScholarSphere</span>
+      </a>
+
+      <div class="header-meta hidden" id="header-student-meta">
+        <div class="student-chip">
+          <strong id="chip-student-name">Student</strong>
+          <span class="chip-course" id="chip-student-course">· 100 Level</span>
+        </div>
+        <button type="button" class="text-link-btn" id="edit-profile-btn">Edit details</button>
+      </div>
+    </header>
+
+    <main class="main-stage" id="top">
+      <!-- ==================== WELCOME SCREENS (1–3) ==================== -->
+      <section class="view" id="view-welcome" aria-label="Welcome">
+        <div class="welcome-card">
+          <div class="welcome-art">
+            <img id="welcome-img" src="assets/welcome-journey.jpg" alt="Student backpack and science notebooks on a campus path" />
+          </div>
+
+          <h1 class="welcome-title" id="welcome-title">Are you ready to start your student journey?</h1>
+          <p class="welcome-subtitle" id="welcome-subtitle"></p>
+
+          <div class="welcome-dots" role="tablist" aria-label="Welcome progress">
+            <button type="button" class="welcome-dot active" data-welcome-dot="0" aria-label="Welcome screen 1"></button>
+            <button type="button" class="welcome-dot" data-welcome-dot="1" aria-label="Welcome screen 2"></button>
+            <button type="button" class="welcome-dot" data-welcome-dot="2" aria-label="Welcome screen 3"></button>
+          </div>
+
+          <div class="welcome-actions">
+            <button type="button" class="btn btn-ghost hidden" id="welcome-back-btn">Back</button>
+            <button type="button" class="btn btn-primary" id="welcome-next-btn">
+              <span id="welcome-next-label">Next</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CHAT-STYLE ONBOARDING ==================== -->
+      <section class="view hidden" id="view-onboarding" aria-label="Getting to know you">
+        <div class="onboarding-wrap">
+          <div class="progress-bar-row">
+            <button type="button" class="btn btn-ghost" id="onboard-back-btn" aria-label="Previous question">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              Back
+            </button>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" id="onboard-progress-fill"></div>
+            </div>
+            <span class="progress-label" id="onboard-progress-label">1 of 5</span>
+          </div>
+
+          <!-- Q1: Name -->
+          <div class="chat-card" id="step-name">
+            <div class="chat-bubble">Hey there! Quick chat before we jump in</div>
+            <h1 class="question-title">First, what's your name?</h1>
+            <p class="question-hint">So we know what to call you inside.</p>
+
+            <form id="form-name" novalidate>
+              <div class="field-group">
+                <label class="sr-only" for="input-name">Your name</label>
+                <input
+                  type="text"
+                  id="input-name"
+                  class="text-input"
+                  placeholder="Type your first name (or full name)..."
+                  autocomplete="given-name"
+                  maxlength="60"
+                />
+                <div class="field-feedback" id="feedback-name" role="alert"></div>
+              </div>
+              <div class="card-footer-row">
+                <span></span>
+                <button type="submit" class="btn btn-primary" id="btn-name-next">
+                  Continue
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Q2: Gender -->
+          <div class="chat-card hidden" id="step-gender">
+            <div class="chat-bubble" id="bubble-gender">Nice to meet you!</div>
+            <h1 class="question-title" id="title-gender">Are you male or female?</h1>
+            <p class="question-hint">Just tap a card below.</p>
+
+            <div class="tap-grid" role="group" aria-label="Select male or female">
+              <button type="button" class="tap-card" data-gender="Male" id="gender-male">
+                <span class="tap-check" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                <span class="tap-card-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="14" r="5"/><path d="M19 5l-5.4 5.4"/><path d="M15 5h4v4"/></svg>
+                </span>
+                <span class="tap-card-title">Male</span>
+              </button>
+
+              <button type="button" class="tap-card" data-gender="Female" id="gender-female">
+                <span class="tap-check" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                <span class="tap-card-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5"/><path d="M12 14v7"/><path d="M9 18h6"/></svg>
+                </span>
+                <span class="tap-card-title">Female</span>
+              </button>
+            </div>
+
+            <div class="field-feedback" id="feedback-gender" role="alert"></div>
+            <div class="card-footer-row">
+              <span></span>
+              <button type="button" class="btn btn-primary" id="btn-gender-next">Continue</button>
+            </div>
+          </div>
+
+          <!-- Q3: Level (100 Level only) -->
+          <div class="chat-card hidden" id="step-level">
+            <div class="chat-bubble" id="bubble-level">Great — let's tailor this for you</div>
+            <h1 class="question-title">Confirm your level</h1>
+            <p class="question-hint">This is currently open for 100-level students at <span id="school-name-inline">Wellspring University</span>.</p>
+
+            <div class="tap-grid" style="grid-template-columns: 1fr;" role="group" aria-label="Select your level">
+              <button type="button" class="tap-card" data-level="100" id="level-100" aria-pressed="false">
+                <span class="tap-check" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                <span class="tap-card-title">100 Level</span>
+                <span class="tap-card-sub">Freshers · Science</span>
+              </button>
+            </div>
+
+            <div class="field-feedback" id="feedback-level" role="alert"></div>
+            <div class="card-footer-row">
+              <span></span>
+              <button type="button" class="btn btn-primary" id="btn-level-next">Continue</button>
+            </div>
+          </div>
+
+          <!-- Q4: Subject Pair (Physics + Maths or Biology + Chemistry only) -->
+          <div class="chat-card hidden" id="step-course">
+            <div class="chat-bubble" id="bubble-course">100 Level — awesome!</div>
+            <h1 class="question-title" id="title-course">Which one are you studying?</h1>
+            <p class="question-hint">Tap your subject pair below. This matches the right e-book for you.</p>
+
+            <div class="tap-grid" id="course-grid" role="group" aria-label="Select Physics + Maths or Biology + Chemistry">
+              <button type="button" class="tap-card" data-course-name="Physics + Maths" data-course-ebook="physics-maths" id="course-pm" aria-pressed="false">
+                <span class="tap-check" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                <span class="tap-card-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+                </span>
+                <span class="tap-card-title">Physics + Maths</span>
+              </button>
+
+              <button type="button" class="tap-card" data-course-name="Biology + Chemistry" data-course-ebook="bio-chem" id="course-bc" aria-pressed="false">
+                <span class="tap-check" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                <span class="tap-card-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V2"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>
+                </span>
+                <span class="tap-card-title">Biology + Chemistry</span>
+              </button>
+            </div>
+
+            <div class="field-feedback" id="feedback-course" role="alert"></div>
+            <div class="card-footer-row">
+              <span></span>
+              <button type="button" class="btn btn-primary" id="btn-course-next">Continue</button>
+            </div>
+          </div>
+
+          <!-- Q5: Email entered twice -->
+          <div class="chat-card hidden" id="step-email">
+            <div class="chat-bubble" id="bubble-email">Last step — you're almost in!</div>
+            <h1 class="question-title">Enter your Gmail twice</h1>
+            <p class="question-hint">Please use a <strong>Gmail address</strong> so Google Drive view-only sharing works smoothly.</p>
+
+            <div class="notice-box notice-warning" role="note">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <path d="M12 9v4" />
+                <path d="M12 17h.01" />
+              </svg>
+              <span>Please put your correct email to avoid the risk of losing your ebook.</span>
+            </div>
+
+            <form id="form-email" novalidate>
+              <div class="field-group">
+                <label class="field-label" for="input-email-1">Gmail address</label>
+                <input
+                  type="email"
+                  id="input-email-1"
+                  class="text-input"
+                  placeholder="you@gmail.com"
+                  autocomplete="email"
+                  inputmode="email"
+                />
+                <div class="field-feedback" id="feedback-email-1"></div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="input-email-2">Type your Gmail again to confirm</label>
+                <input
+                  type="email"
+                  id="input-email-2"
+                  class="text-input"
+                  placeholder="you@gmail.com"
+                  autocomplete="off"
+                  inputmode="email"
+                />
+                <div class="field-feedback" id="feedback-email-2" role="alert"></div>
+              </div>
+
+              <div class="card-footer-row">
+                <span></span>
+                <button type="submit" class="btn btn-primary" id="btn-email-finish">
+                  Finish &amp; Continue
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== CELEBRATION SCREEN ==================== -->
+      <section class="view hidden" id="view-celebration" aria-label="All set">
+        <div class="celebration-wrap">
+          <div class="icon-circle success" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </div>
+          <h1 class="welcome-title" id="celebration-title">You're all set!</h1>
+          <p class="welcome-subtitle" style="margin-bottom: 8px;">
+            Great having you here. Everything below is picked for 100-level students like you.
+          </p>
+
+          <div class="profile-summary-strip" id="celebration-summary"></div>
+
+          <button type="button" class="btn btn-primary" id="btn-enter-main" style="min-width: 210px;">
+            See e-books &amp; tutorials
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== MAIN OFFERS PAGE (100-LEVEL ONLY) ==================== -->
+      <section class="view hidden" id="view-offers" aria-label="Available e-books and tutorials">
+        <div class="offers-hero">
+          <div>
+            <h1 id="offers-greeting">Hi! Choose what helps you most</h1>
+            <p id="offers-subtitle">Pick an e-book, grab both together, or join the small-group tutorial (first 5 students only).</p>
+          </div>
+        </div>
+
+        <div class="delivery-note" role="note">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <div>
+            <strong>Protected Google Drive access:</strong> There is no instant download. After your payment receipt is verified, your e-book is shared only with your Gmail as <strong>view-only</strong> (download, print, and copy turned off).
+          </div>
+        </div>
+
+        <div class="offers-grid" id="offers-grid"></div>
+
+        <!-- Shown only if the student submitted receipts in this browser -->
+        <div class="my-receipts-section hidden" id="my-receipts-section">
+          <h2>Your submitted receipts</h2>
+          <div id="my-receipts-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAYMENT & RECEIPT SECTION ==================== -->
+      <section class="view hidden" id="view-pay" aria-label="Payment and receipt submission">
+        <div class="pay-layout">
+          <div class="pay-back-row">
+            <button type="button" class="btn btn-ghost" id="btn-pay-back">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              Back to offers
+            </button>
+          </div>
+
+          <!-- Part A: Bank Transfer Details ONLY -->
+          <div class="pay-panel">
+            <h1 class="pay-heading">Pay by bank transfer</h1>
+            <p class="pay-sub">Transfer the exact amount below, then submit your receipt right underneath.</p>
+
+            <div class="pay-amount-banner">
+              <div>
+                <div class="item-name" id="pay-item-name">Physics + Maths E-book</div>
+                <div style="font-size: 0.8rem; opacity: 0.8;" id="pay-item-extra">Shared view-only to your Gmail</div>
+              </div>
+              <div class="item-price" id="pay-item-price">₦3,000</div>
+            </div>
+
+            <div class="bank-details-list">
+              <div class="bank-row">
+                <div>
+                  <div class="bank-row-label">Bank Name</div>
+                  <div class="bank-row-value" id="pay-bank-name">Example Bank</div>
+                </div>
+              </div>
+
+              <div class="bank-row">
+                <div>
+                  <div class="bank-row-label">Account Number</div>
+                  <div class="bank-row-value mono-num" id="pay-account-number">0123456789</div>
+                </div>
+                <button type="button" class="copy-btn" data-copy-target="pay-account-number" id="copy-account-btn">
+                  Copy
+                </button>
+              </div>
+
+              <div class="bank-row">
+                <div>
+                  <div class="bank-row-label">Account Name (name shown on transfer)</div>
+                  <div class="bank-row-value" id="pay-account-name">Account Name</div>
+                </div>
+              </div>
+
+              <div class="bank-row">
+                <div>
+                  <div class="bank-row-label">Send Receipt To (Phone / WhatsApp)</div>
+                  <div class="bank-row-value mono-num" id="pay-receipt-number">+234 800 000 0000</div>
+                </div>
+                <button type="button" class="copy-btn" data-copy-target="pay-receipt-number" id="copy-receipt-num-btn">
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <div class="receipt-channel-hint">
+              <span>You can send your receipt to the number above <strong>and</strong> paste/upload it below so it's logged right away.</span>
+              <a href="#" id="whatsapp-receipt-link" target="_blank" rel="noopener noreferrer" class="text-link-btn">Open WhatsApp</a>
+            </div>
+          </div>
+
+          <!-- Part B: Paste / Upload Receipt -->
+          <div class="pay-panel">
+            <h2 class="pay-heading" style="font-size: 1.45rem;">Submit your receipt</h2>
+            <p class="pay-sub">Upload a screenshot of your transfer receipt <strong>or</strong> paste the receipt text/reference below.</p>
+
+            <form id="form-receipt" novalidate>
+              <div class="field-group">
+                <label class="field-label" for="input-paid-for">What did you pay for?</label>
+                <input
+                  type="text"
+                  id="input-paid-for"
+                  class="text-input"
+                  placeholder="e.g. Physics + Maths E-book"
+                  maxlength="120"
+                />
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">Upload receipt screenshot</span>
+                <div class="upload-zone" id="upload-zone">
+                  <input type="file" id="input-receipt-file" accept="image/*" aria-label="Upload payment receipt screenshot" />
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" x2="12" y1="3" y2="15" />
+                  </svg>
+                  <strong>Tap to choose a receipt screenshot</strong>
+                  <span>JPG, PNG, or WebP image</span>
+                </div>
+
+                <div class="upload-preview hidden" id="upload-preview">
+                  <img id="upload-preview-img" src="" alt="Receipt preview" />
+                  <div class="upload-preview-meta">
+                    <strong id="upload-preview-name">receipt.jpg</strong>
+                    <span id="upload-preview-size">Ready to submit</span>
+                  </div>
+                  <button type="button" class="btn btn-ghost" id="btn-remove-file">Remove</button>
+                </div>
+              </div>
+
+              <div class="or-divider">or paste receipt details</div>
+
+              <div class="field-group">
+                <label class="field-label" for="input-receipt-text">Paste receipt text or transfer reference</label>
+                <textarea
+                  id="input-receipt-text"
+                  class="textarea-input"
+                  placeholder="Paste your bank alert text, sender name, or transfer reference number here..."
+                  maxlength="1000"
+                ></textarea>
+              </div>
+
+              <div class="notice-box notice-error hidden" id="receipt-error-box" role="alert">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 8v4" />
+                  <path d="M12 16h.01" />
+                </svg>
+                <span id="receipt-error-text">Please upload a screenshot or paste your receipt details.</span>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-full" id="btn-submit-receipt">
+                Submit Receipt
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== RECEIPT CONFIRMATION (NO PERSONAL NAME) ==================== -->
+      <section class="view hidden" id="view-confirmation" aria-label="Receipt received">
+        <div class="confirm-card">
+          <div class="icon-circle success" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </div>
+
+          <h1 class="question-title">Receipt received!</h1>
+          <p class="question-hint" style="margin-bottom: 12px;">
+            Once your payment is verified, access will be shared with your Gmail on Google Drive as view-only (download, print, and copy turned off).
+          </p>
+
+          <div class="confirm-details" id="confirm-details"></div>
+
+          <div class="welcome-actions">
+            <button type="button" class="btn btn-primary" id="btn-confirm-offers">Back to offers</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span id="footer-text">ScholarSphere · Temporary preview using placeholder details</span>
+    </footer>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
