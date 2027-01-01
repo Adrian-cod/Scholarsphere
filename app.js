@@ -46,8 +46,8 @@
     welcomeIndex: 0,
     onboardIndex: 0, // 0: name, 1: gender, 2: level, 3: course, 4: email
     selectedOfferId: null,
-    uploadedFile: null, // { name, sizeLabel, dataUrl }
-    lastSubmittedReceipt: null,
+    hasCopiedAccount: false,
+    hasOpenedWhatsApp: false,
     profile: {
       name: "",
       gender: "",
@@ -64,6 +64,61 @@
   // Helpers
   const $ = (id) => document.getElementById(id);
   const formatNaira = (amount) => "₦" + Number(amount).toLocaleString("en-NG");
+  const prefersReducedMotion = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canHoverTilt = () =>
+    !prefersReducedMotion() &&
+    window.matchMedia &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  let toastTimer = null;
+  function showToast(message) {
+    const el = $("toast-banner");
+    if (!el) return;
+    el.textContent = message;
+    el.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove("is-visible");
+    }, 2200);
+  }
+
+  function shakeElement(el) {
+    if (!el || prefersReducedMotion()) return;
+    el.classList.remove("is-shaking");
+    void el.offsetWidth;
+    el.classList.add("is-shaking");
+    el.addEventListener(
+      "animationend",
+      () => el.classList.remove("is-shaking"),
+      { once: true }
+    );
+  }
+
+  function attachTilt(el, maxDeg) {
+    if (!el || el.dataset.tiltBound === "1" || !canHoverTilt()) return;
+    el.dataset.tiltBound = "1";
+    const limit = Number(maxDeg) || 5;
+
+    el.addEventListener("pointermove", (e) => {
+      if (el.classList.contains("is-sold-out")) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const px = (e.clientX - rect.left) / rect.width;
+      const py = (e.clientY - rect.top) / rect.height;
+      const rx = (0.5 - py) * (limit * 2);
+      const ry = (px - 0.5) * (limit * 2);
+      el.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`;
+      el.style.setProperty("--glare-x", `${(px * 100).toFixed(1)}%`);
+      el.style.setProperty("--glare-y", `${(py * 100).toFixed(1)}%`);
+      el.classList.add("is-tilting");
+    });
+
+    el.addEventListener("pointerleave", () => {
+      el.style.transform = "";
+      el.classList.remove("is-tilting");
+    });
+  }
 
   function firstName() {
     const clean = (state.profile.name || "").trim();
@@ -126,10 +181,10 @@
   const ALL_VIEWS = [
     "view-welcome",
     "view-onboarding",
+    "view-level-empty",
     "view-celebration",
     "view-offers",
     "view-pay",
-    "view-confirmation",
   ];
 
   function showView(viewId, direction) {
@@ -152,6 +207,7 @@
     }
 
     updateHeader();
+    document.body.classList.toggle("is-app-mode", viewId !== "view-welcome");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -159,8 +215,7 @@
     const meta = $("header-student-meta");
     const onMainScreens =
       !$("view-offers").classList.contains("hidden") ||
-      !$("view-pay").classList.contains("hidden") ||
-      !$("view-confirmation").classList.contains("hidden");
+      !$("view-pay").classList.contains("hidden");
     const showMeta =
       state.profile.completed &&
       state.profile.level === "100" &&
@@ -168,12 +223,28 @@
 
     if (showMeta) {
       meta.classList.remove("hidden");
-      $("chip-student-name").textContent = firstName();
+      const nameStr = firstName();
+      $("chip-student-name").textContent = nameStr;
+      const initialEl = $("chip-student-initial");
+      if (initialEl) {
+        initialEl.textContent = nameStr.charAt(0).toUpperCase() || "S";
+      }
       $("chip-student-course").textContent = state.profile.course
-        ? `· ${state.profile.course}`
-        : "· 100 Level";
+        ? state.profile.course
+        : "100 Level";
     } else {
       meta.classList.add("hidden");
+    }
+
+    const helpFab = $("need-help-fab");
+    if (helpFab) {
+      helpFab.classList.toggle("hidden", !onMainScreens);
+      if (onMainScreens) {
+        const helpMsg = encodeURIComponent(
+          `Hello, I need help with ${CFG.brandName}.${state.profile.name ? ` Name: ${state.profile.name}.` : ""}${state.profile.email ? ` Gmail: ${state.profile.email}.` : ""}`
+        );
+        helpFab.href = `https://wa.me/${CFG.payment.whatsappNumber}?text=${helpMsg}`;
+      }
     }
   }
 
@@ -302,6 +373,8 @@
     const f2 = $("feedback-email-2");
     const i1 = $("input-email-1");
     const i2 = $("input-email-2");
+    const pillGmail = $("pill-gmail");
+    const pillMatch = $("pill-match");
 
     i1.classList.remove("input-error", "input-ok");
     i2.classList.remove("input-error", "input-ok");
@@ -310,8 +383,15 @@
     f1.textContent = "";
     f2.textContent = "";
 
+    const validFormat = isValidEmailFormat(e1);
+    const isGmail = validFormat && e1.endsWith("@gmail.com");
+    const isMatch = validFormat && e2.length > 0 && e1 === e2;
+
+    if (pillGmail) pillGmail.classList.toggle("is-done", isGmail);
+    if (pillMatch) pillMatch.classList.toggle("is-done", isMatch);
+
     if (e1) {
-      if (!isValidEmailFormat(e1)) {
+      if (!validFormat) {
         i1.classList.add("input-error");
         f1.classList.add("error");
         f1.textContent = "That doesn't look like a complete email address yet.";
@@ -330,7 +410,7 @@
         i2.classList.add("input-error");
         f2.classList.add("error");
         f2.textContent = "The two emails don't match yet — please double-check.";
-      } else if (isValidEmailFormat(e1)) {
+      } else if (validFormat) {
         i2.classList.add("input-ok");
         f2.classList.add("ok");
         f2.textContent = "Both emails match!";
@@ -341,6 +421,7 @@
   // ==================== CELEBRATION CONFETTI ====================
 
   function launchConfetti() {
+    if (prefersReducedMotion()) return;
     const canvas = $("confetti-canvas");
     const ctx = canvas.getContext("2d");
     const dpr = window.devicePixelRatio || 1;
@@ -348,17 +429,19 @@
     canvas.height = window.innerHeight * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const colors = ["#154c3a", "#c98a2c", "#2d7d61", "#d98b6c", "#8eb8a3"];
-    const pieces = Array.from({ length: 70 }, () => ({
-      x: window.innerWidth * 0.5 + (Math.random() - 0.5) * 180,
+    const colors = ["#154c3a", "#c98a2c", "#2d7d61", "#d98b6c", "#8eb8a3", "#e6c373"];
+    const pieces = Array.from({ length: 85 }, () => ({
+      x: window.innerWidth * 0.5 + (Math.random() - 0.5) * 200,
       y: window.innerHeight * 0.34,
-      vx: (Math.random() - 0.5) * 9,
-      vy: -Math.random() * 9 - 3,
-      w: Math.random() * 9 + 5,
+      vx: (Math.random() - 0.5) * 10,
+      vy: -Math.random() * 10 - 3,
+      w: Math.random() * 9 + 6,
       h: Math.random() * 5 + 4,
       color: colors[Math.floor(Math.random() * colors.length)],
       rot: Math.random() * Math.PI * 2,
-      vRot: (Math.random() - 0.5) * 0.25,
+      vRot: (Math.random() - 0.5) * 0.24,
+      tilt: Math.random() * Math.PI * 2,
+      vTilt: (Math.random() - 0.5) * 0.2,
       alpha: 1,
     }));
 
@@ -368,25 +451,27 @@
       frame += 1;
       let alive = 0;
       pieces.forEach((p) => {
-        p.x += p.vx;
+        p.x += p.vx + Math.sin(p.tilt) * 0.35;
         p.y += p.vy;
-        p.vy += 0.24;
+        p.vy += 0.22;
         p.vx *= 0.985;
         p.rot += p.vRot;
-        if (frame > 55) p.alpha -= 0.022;
+        p.tilt += p.vTilt;
+        if (frame > 58) p.alpha -= 0.022;
         if (p.alpha > 0 && p.y < window.innerHeight + 30) {
           alive += 1;
           ctx.save();
           ctx.globalAlpha = Math.max(0, p.alpha);
           ctx.translate(p.x, p.y);
           ctx.rotate(p.rot);
+          ctx.scale(1, Math.max(0.2, Math.abs(Math.cos(p.tilt))));
           ctx.fillStyle = p.color;
           ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
           ctx.restore();
         }
       });
 
-      if (alive > 0 && frame < 140) {
+      if (alive > 0 && frame < 150) {
         requestAnimationFrame(draw);
       } else {
         ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
@@ -406,28 +491,108 @@
     launchConfetti();
   }
 
+  // ==================== 3D MINI HARDCOVER BOOK BUILDER ====================
+
+  function buildBookVisual(offer) {
+    if (offer.id === "physics-maths") {
+      return `
+        <div class="book-stage" aria-hidden="true">
+          <div class="mini-book mini-book-pm">
+            <div class="mini-book-inner">
+              <span class="mini-book-foil"></span>
+              <span class="mini-book-label">Physics &amp; Maths</span>
+              <span class="mini-book-sub">100 LVL</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    if (offer.id === "bio-chem") {
+      return `
+        <div class="book-stage" aria-hidden="true">
+          <div class="mini-book mini-book-bc">
+            <div class="mini-book-inner">
+              <span class="mini-book-foil"></span>
+              <span class="mini-book-label">Biology &amp; Chem</span>
+              <span class="mini-book-sub">100 LVL</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    if (offer.id === "both-ebooks" || offer.id === "tutorial-both") {
+      return `
+        <div class="book-stage is-bundle" aria-hidden="true">
+          <div class="mini-book mini-book-pm">
+            <div class="mini-book-inner">
+              <span class="mini-book-foil"></span>
+              <span class="mini-book-label">${offer.type === "tutorial" ? "Phys + Math" : "Phys + Math"}</span>
+              <span class="mini-book-sub">${offer.type === "tutorial" ? "TUT" : "100"}</span>
+            </div>
+          </div>
+          <div class="mini-book mini-book-bc">
+            <div class="mini-book-inner">
+              <span class="mini-book-foil"></span>
+              <span class="mini-book-label">${offer.type === "tutorial" ? "Bio + Chem" : "Bio + Chem"}</span>
+              <span class="mini-book-sub">${offer.type === "tutorial" ? "TUT" : "100"}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    // Single-track Small-Group Tutorial (matching e-book color)
+    const isBio = offer.id === "tutorial-bc";
+    return `
+      <div class="book-stage" aria-hidden="true">
+        <div class="mini-book ${isBio ? "mini-book-bc" : "mini-book-tut"}">
+          <div class="mini-book-inner">
+            <span class="mini-book-foil"></span>
+            <span class="mini-book-label">Live Small Group</span>
+            <span class="mini-book-sub">MAX 5</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   // ==================== MAIN OFFERS PAGE (100-LEVEL ONLY) ====================
 
   function renderOffers() {
     // Hard safety guard: only 100-level students reach offers
     if (state.profile.level !== "100") {
-      showOnboardStep(2, "back");
+      $("level-empty-title").textContent = "Nothing available for you yet";
+      showView("view-level-empty");
       return;
     }
 
-    $("offers-greeting").textContent = `Hi ${firstName()}, pick what helps you most`;
-    const matchingEbookTitle =
-      CFG.ebooks[state.profile.ebookKey]?.shortTitle || "your course";
-    $("offers-subtitle").textContent =
-      `Clear notes and close teaching for ${state.profile.course || "100-level science"}. Tutorials include the ${matchingEbookTitle} e-book free.`;
+    const activeTrack =
+      state.profile.ebookKey === "bio-chem" || state.profile.ebookKey === "both"
+        ? state.profile.ebookKey
+        : "physics-maths";
+
+    $("offers-greeting").textContent = `Hi ${firstName()}, here are your options`;
+    if (activeTrack === "both") {
+      $("offers-subtitle").textContent =
+        "Showing both e-books (all 4 subjects) plus the combined small-group tutorial option.";
+    } else if (activeTrack === "bio-chem") {
+      $("offers-subtitle").textContent =
+        "Showing Biology + Chemistry e-book and small-group tutorial (includes the e-book free).";
+    } else {
+      $("offers-subtitle").textContent =
+        "Showing Physics + Maths e-book and small-group tutorial (includes the e-book free).";
+    }
 
     const spotsTaken = getTutorialSpotsTaken();
     const spotsLeft = Math.max(0, CFG.tutorialLimit - spotsTaken);
     const soldOut = spotsLeft === 0;
     const fillPct = Math.min(100, (spotsTaken / CFG.tutorialLimit) * 100);
 
+    const visibleOffers = CFG.offers.filter(
+      (offer) => Array.isArray(offer.tracks) && offer.tracks.includes(activeTrack)
+    );
+
     const grid = $("offers-grid");
-    grid.innerHTML = CFG.offers
+    grid.innerHTML = visibleOffers
       .map((offer) => {
         const isTutorial = offer.type === "tutorial";
         const cardSoldOut = isTutorial && soldOut;
@@ -435,19 +600,33 @@
 
         const badgeText = cardSoldOut ? "Sold Out" : offer.badge;
         const listItems = offer.includes
-          .map((item) => {
-            const text =
-              isTutorial && item.includes("Matching course e-book")
-                ? `${matchingEbookTitle} e-book included free`
-                : item;
-            return `
+          .map(
+            (item) => `
               <li>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-                <span>${escapeHtml(text)}</span>
+                <span>${escapeHtml(item)}</span>
               </li>
-            `;
-          })
+            `
+          )
           .join("");
+
+        const peekItems = (offer.peekTopics || [])
+          .map((topic) => `<li>${escapeHtml(topic)}</li>`)
+          .join("");
+
+        const peekHtml = peekItems
+          ? `
+            <button type="button" class="peek-toggle-btn" aria-expanded="false" data-peek-toggle="${escapeHtml(offer.id)}">
+              <span>What's inside?</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="peek-drawer" id="peek-${escapeHtml(offer.id)}">
+              <div class="peek-drawer-inner">
+                <ul>${peekItems}</ul>
+              </div>
+            </div>
+          `
+          : "";
 
         const spotsHtml = isTutorial
           ? `
@@ -457,7 +636,7 @@
                 <span>${cardSoldOut ? "Full" : `${spotsLeft} left`}</span>
               </div>
               <div class="spots-track">
-                <div class="spots-fill" style="width: ${fillPct}%;"></div>
+                <div class="spots-fill" data-target-width="${fillPct}" style="width: 0%;"></div>
               </div>
             </div>
           `
@@ -466,19 +645,24 @@
         const btnLabel = cardSoldOut
           ? "Sold Out"
           : isTutorial
-          ? "Reserve Tutorial Spot"
+          ? `Reserve — ${formatNaira(offer.price)}`
           : `Choose — ${formatNaira(offer.price)}`;
 
         return `
-          <article class="offer-card ${featured ? "is-featured" : ""} ${cardSoldOut ? "is-sold-out" : ""}">
-            <div class="offer-top-row">
-              <span class="offer-label">${escapeHtml(badgeText)}</span>
+          <article class="offer-card tilt-surface ${featured ? "is-featured" : ""} ${cardSoldOut ? "is-sold-out" : ""}" data-tilt="3.5">
+            <span class="glare-layer" aria-hidden="true"></span>
+            <div class="offer-visual-row">
+              <div class="offer-meta-col">
+                <span class="offer-label">${escapeHtml(badgeText)}</span>
+                <h2 class="offer-title" style="margin-bottom: 0;">${escapeHtml(offer.title)}</h2>
+                <div class="offer-price" style="margin-bottom: 0;">${formatNaira(offer.price)}</div>
+              </div>
+              ${buildBookVisual(offer)}
             </div>
-            <h2 class="offer-title">${escapeHtml(offer.title)}</h2>
-            <div class="offer-price">${formatNaira(offer.price)}</div>
             <p class="offer-desc">${escapeHtml(offer.description)}</p>
             ${spotsHtml}
             <ul class="offer-list">${listItems}</ul>
+            ${peekHtml}
             <button
               type="button"
               class="btn ${cardSoldOut ? "btn-secondary" : "btn-primary"} btn-full"
@@ -496,58 +680,61 @@
     grid.querySelectorAll("[data-select-offer]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.dataset.selectOffer;
-        if (id === "tutorial" && isTutorialSoldOut()) return;
+        const selected = CFG.offers.find((o) => o.id === id);
+        if (selected && selected.type === "tutorial" && isTutorialSoldOut()) return;
         openPaySection(id);
       });
     });
 
-    renderMyReceipts();
+    grid.querySelectorAll("[data-peek-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.peekToggle;
+        const drawer = $(`peek-${id}`);
+        if (!drawer) return;
+        const opening = btn.getAttribute("aria-expanded") !== "true";
+        btn.setAttribute("aria-expanded", String(opening));
+        drawer.classList.toggle("is-open", opening);
+      });
+    });
+
+    grid.querySelectorAll(".offer-card.tilt-surface").forEach((card) => {
+      attachTilt(card, card.dataset.tilt);
+    });
+
     showView("view-offers", "forward");
+
+    // Animate tutorial spot bar fill smoothly after view appears
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        grid.querySelectorAll(".spots-fill[data-target-width]").forEach((bar) => {
+          bar.style.width = `${bar.dataset.targetWidth}%`;
+        });
+      }, 90);
+    });
   }
 
-  function renderMyReceipts() {
-    const section = $("my-receipts-section");
-    const list = $("my-receipts-list");
-    if (!state.receipts.length) {
-      section.classList.add("hidden");
-      return;
-    }
-
-    section.classList.remove("hidden");
-    list.innerHTML = state.receipts
-      .slice()
-      .reverse()
-      .map(
-        (r) => `
-          <div class="receipt-item">
-            <div class="receipt-item-main">
-              <strong>${escapeHtml(r.paidFor)}</strong>
-              <span>${escapeHtml(r.ref)} · ${formatNaira(r.amount)} · ${escapeHtml(r.submittedAtLabel)}</span>
-            </div>
-            <span class="status-tag">Pending verification</span>
-          </div>
-        `
-      )
-      .join("");
-  }
-
-  // ==================== PAYMENT & RECEIPT SECTION ====================
+  // ==================== PAYMENT SECTION (REDESIGNED CHECKOUT) ====================
 
   function openPaySection(offerId) {
     const offer = CFG.offers.find((o) => o.id === offerId);
     if (!offer) return;
-    if (offer.id === "tutorial" && isTutorialSoldOut()) return;
+    if (offer.type === "tutorial" && isTutorialSoldOut()) return;
 
     state.selectedOfferId = offerId;
-    const matchingEbookTitle =
-      CFG.ebooks[state.profile.ebookKey]?.shortTitle || "Course";
 
+    // Order Summary Ticket
     $("pay-item-name").textContent = offer.title;
     $("pay-item-price").textContent = formatNaira(offer.price);
-    $("pay-item-extra").textContent =
-      offer.type === "tutorial"
-        ? `Includes ${matchingEbookTitle} e-book free · View-only via Google Drive`
-        : `View-only access sent to ${state.profile.email}`;
+    $("pay-student-gmail").textContent = state.profile.email || "you@gmail.com";
+
+    const perksList = $("pay-ticket-perks");
+    const perks = [
+      ...offer.includes,
+      "Download, print & copy turned off",
+    ];
+    perksList.innerHTML = perks
+      .map((p) => `<li>${escapeHtml(p)}</li>`)
+      .join("");
 
     // Bank transfer details (NO Paystack)
     $("pay-bank-name").textContent = CFG.payment.bankName;
@@ -556,68 +743,32 @@
     $("pay-receipt-number").textContent = CFG.payment.receiptNumber;
 
     const waMsg = encodeURIComponent(
-      `Hello, I just made a transfer of ${formatNaira(offer.price)} for ${offer.title}. Name: ${state.profile.name}. Gmail: ${state.profile.email}.`
+      [
+        "Hello, I just made a bank transfer. Here is my receipt:",
+        `Paid for: ${offer.title}`,
+        `Amount: ${formatNaira(offer.price)}`,
+        `Name: ${state.profile.name}`,
+        `Male/Female: ${state.profile.gender}`,
+        `Level: ${state.profile.level} Level`,
+        `Subjects: ${state.profile.course}`,
+        `Gmail: ${state.profile.email}`,
+      ].join("\n")
     );
     $("whatsapp-receipt-link").href = `https://wa.me/${CFG.payment.whatsappNumber}?text=${waMsg}`;
 
-    // Pre-fill "What did you pay for?"
-    $("input-paid-for").value =
-      offer.type === "tutorial"
-        ? `${offer.title} (${matchingEbookTitle} e-book included)`
-        : offer.title;
-
-    // Reset receipt upload inputs
-    clearReceiptFile();
-    $("input-receipt-text").value = "";
-    $("receipt-error-box").classList.add("hidden");
+    state.hasCopiedAccount = false;
+    state.hasOpenedWhatsApp = false;
+    updatePayChecklist();
 
     showView("view-pay", "forward");
   }
 
-  function clearReceiptFile() {
-    state.uploadedFile = null;
-    $("input-receipt-file").value = "";
-    $("upload-preview").classList.add("hidden");
-    $("upload-zone").classList.remove("hidden");
+  function updatePayChecklist() {
+    $("pay-step-transfer")?.classList.toggle("is-done", state.hasCopiedAccount);
+    $("pay-step-whatsapp")?.classList.toggle("is-done", state.hasOpenedWhatsApp);
   }
 
-  function handleFileSelected(file) {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      showReceiptError("Please upload an image file (JPG, PNG, or WebP) for your receipt screenshot.");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      showReceiptError("That image is a bit large (over 5 MB). Please choose a smaller screenshot or paste the receipt text.");
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const sizeKb = Math.max(1, Math.round(file.size / 1024));
-      const sizeLabel =
-        sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`;
-      state.uploadedFile = {
-        name: file.name,
-        sizeLabel,
-        dataUrl: ev.target.result,
-      };
-      $("upload-preview-img").src = ev.target.result;
-      $("upload-preview-name").textContent = file.name;
-      $("upload-preview-size").textContent = `${sizeLabel} · Ready to submit`;
-      $("upload-zone").classList.add("hidden");
-      $("upload-preview").classList.remove("hidden");
-      $("receipt-error-box").classList.add("hidden");
-    };
-    reader.readAsDataURL(file);
-  }
-
-  function showReceiptError(msg) {
-    $("receipt-error-text").textContent = msg;
-    $("receipt-error-box").classList.remove("hidden");
-  }
-
-  function copyText(text, btn) {
+  function copyText(text, btn, toastMsg) {
     const fallbackCopy = () => {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -632,12 +783,14 @@
     };
 
     const done = () => {
-      const original = btn.dataset.originalLabel || btn.textContent;
+      const labelTarget = btn.querySelector("span") || btn;
+      const original = btn.dataset.originalLabel || labelTarget.textContent.trim();
       btn.dataset.originalLabel = original;
-      btn.textContent = "Copied!";
+      labelTarget.textContent = "Copied!";
       btn.classList.add("copied");
+      showToast(toastMsg || "Copied to clipboard");
       setTimeout(() => {
-        btn.textContent = original;
+        labelTarget.textContent = original;
         btn.classList.remove("copied");
       }, 1800);
     };
@@ -653,77 +806,36 @@
     }
   }
 
-  function submitReceipt(e) {
-    e.preventDefault();
-    const offer = CFG.offers.find((o) => o.id === state.selectedOfferId);
-    if (!offer) return;
-
-    if (offer.id === "tutorial" && isTutorialSoldOut()) {
-      showReceiptError("Sorry, all 5 tutorial spots have just been taken.");
-      return;
-    }
-
-    const paidFor = $("input-paid-for").value.trim();
-    const receiptText = $("input-receipt-text").value.trim();
-
-    if (!paidFor) {
-      showReceiptError("Please write what you paid for.");
-      $("input-paid-for").focus();
-      return;
-    }
-
-    if (!state.uploadedFile && !receiptText) {
-      showReceiptError("Please upload a receipt screenshot or paste your receipt text/reference before submitting.");
-      return;
-    }
-
-    const now = new Date();
-    const refCode = `SS-${String(Math.floor(100000 + Math.random() * 900000))}`;
-    const receiptRecord = {
-      ref: refCode,
-      offerId: offer.id,
-      amount: offer.price,
-      paidFor,
-      receiptText,
-      screenshotName: state.uploadedFile ? state.uploadedFile.name : "",
-      studentName: state.profile.name,
-      gender: state.profile.gender,
-      level: state.profile.level,
-      course: state.profile.course,
-      email: state.profile.email,
-      status: "pending",
-      submittedAt: now.toISOString(),
-      submittedAtLabel: now.toLocaleString("en-NG", {
-        day: "numeric",
-        month: "short",
-        hour: "numeric",
-        minute: "2-digit",
-      }),
-    };
-
-    // NOTE for Step 3: Here we will send `receiptRecord` (and the screenshot)
-    // to the shared online storage, which will notify the separate private app.
-    state.receipts.push(receiptRecord);
-    state.lastSubmittedReceipt = receiptRecord;
-    saveState();
-
-    // Render confirmation screen (NO personal name anywhere)
-    $("confirm-details").innerHTML = `
-      <div class="confirm-row"><span>Reference</span><strong>${escapeHtml(receiptRecord.ref)}</strong></div>
-      <div class="confirm-row"><span>Paid for</span><strong>${escapeHtml(receiptRecord.paidFor)}</strong></div>
-      <div class="confirm-row"><span>Amount</span><strong>${formatNaira(receiptRecord.amount)}</strong></div>
-      <div class="confirm-row"><span>Access Gmail</span><strong>${escapeHtml(receiptRecord.email)}</strong></div>
-      <div class="confirm-row"><span>Receipt attached</span><strong>${escapeHtml(
-        receiptRecord.screenshotName || "Pasted receipt text"
-      )}</strong></div>
-    `;
-
-    showView("view-confirmation", "forward");
-  }
-
   // ==================== EVENT BINDINGS ====================
 
   function bindEvents() {
+    // 3D tilt on welcome illustration frame
+    attachTilt($("welcome-art-frame"), 7);
+
+    // Touch / pointer swipe navigation on welcome screens
+    const swipeArea = $("welcome-swipe-area");
+    let swipeStartX = null;
+    swipeArea.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      swipeStartX = e.clientX;
+    });
+    swipeArea.addEventListener("pointerup", (e) => {
+      if (swipeStartX === null) return;
+      const dx = e.clientX - swipeStartX;
+      swipeStartX = null;
+      if (Math.abs(dx) < 55) return;
+      if (dx < 0 && state.welcomeIndex < WELCOME_SCREENS.length - 1) {
+        state.welcomeIndex += 1;
+        renderWelcome("forward");
+      } else if (dx > 0 && state.welcomeIndex > 0) {
+        state.welcomeIndex -= 1;
+        renderWelcome("back");
+      }
+    });
+    swipeArea.addEventListener("pointercancel", () => {
+      swipeStartX = null;
+    });
+
     // Brand click
     $("brand-home-link").addEventListener("click", (e) => {
       e.preventDefault();
@@ -735,9 +847,134 @@
       }
     });
 
-    // Edit details button
-    $("edit-profile-btn").addEventListener("click", () => {
-      showOnboardStep(0, "back");
+    // Edit Details Quick-Edit Modal
+    const editModal = $("edit-details-modal");
+    const editErr = $("edit-modal-error");
+    const draft = { gender: "", level: "", course: "", ebookKey: "" };
+
+    function syncEditModalPills() {
+      document.querySelectorAll("[data-edit-gender]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.editGender === draft.gender);
+      });
+      document.querySelectorAll("[data-edit-level]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.editLevel === draft.level);
+      });
+      document.querySelectorAll("[data-edit-track]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.editTrack === draft.ebookKey);
+      });
+    }
+
+    function openEditModal() {
+      $("edit-name").value = state.profile.name || "";
+      $("edit-email-1").value = state.profile.email || "";
+      $("edit-email-2").value = state.profile.email || "";
+      draft.gender = state.profile.gender || "Female";
+      draft.level = state.profile.level || "100";
+      draft.course = state.profile.course || "Physics + Maths";
+      draft.ebookKey = state.profile.ebookKey || "physics-maths";
+      editErr.textContent = "";
+      syncEditModalPills();
+      editModal.classList.remove("hidden");
+      setTimeout(() => $("edit-name").focus(), 120);
+    }
+
+    function closeEditModal() {
+      editModal.classList.add("hidden");
+      editErr.textContent = "";
+    }
+
+    $("edit-profile-btn").addEventListener("click", openEditModal);
+    $("edit-modal-close-btn").addEventListener("click", closeEditModal);
+    $("edit-modal-cancel-btn").addEventListener("click", closeEditModal);
+    editModal.addEventListener("click", (e) => {
+      if (e.target === editModal) closeEditModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !editModal.classList.contains("hidden")) {
+        closeEditModal();
+      }
+    });
+
+    document.querySelectorAll("[data-edit-gender]").forEach((b) => {
+      b.addEventListener("click", () => {
+        draft.gender = b.dataset.editGender;
+        syncEditModalPills();
+      });
+    });
+
+    document.querySelectorAll("[data-edit-level]").forEach((b) => {
+      b.addEventListener("click", () => {
+        draft.level = b.dataset.editLevel;
+        syncEditModalPills();
+      });
+    });
+
+    document.querySelectorAll("[data-edit-track]").forEach((b) => {
+      b.addEventListener("click", () => {
+        draft.ebookKey = b.dataset.editTrack;
+        draft.course = b.dataset.editCourse;
+        syncEditModalPills();
+      });
+    });
+
+    $("form-edit-details").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const newName = $("edit-name").value.trim();
+      const newE1 = $("edit-email-1").value.trim().toLowerCase();
+      const newE2 = $("edit-email-2").value.trim().toLowerCase();
+
+      if (newName.length < 2) {
+        editErr.textContent = "Please enter your name.";
+        shakeElement(editModal.querySelector(".edit-modal-card"));
+        $("edit-name").focus();
+        return;
+      }
+      if (!isValidEmailFormat(newE1)) {
+        editErr.textContent = "Please enter a valid Gmail address.";
+        shakeElement(editModal.querySelector(".edit-modal-card"));
+        $("edit-email-1").focus();
+        return;
+      }
+      if (newE1 !== newE2) {
+        editErr.textContent = "Both Gmail fields must match exactly.";
+        shakeElement(editModal.querySelector(".edit-modal-card"));
+        $("edit-email-2").focus();
+        return;
+      }
+
+      state.profile.name = newName;
+      state.profile.gender = draft.gender;
+      state.profile.level = draft.level;
+      state.profile.course = draft.course;
+      state.profile.ebookKey = draft.ebookKey;
+      state.profile.email = newE1;
+      state.profile.completed = true;
+      saveState();
+      closeEditModal();
+      showToast("Details updated!");
+
+      if (state.profile.level !== "100") {
+        $("level-empty-title").textContent = `Nothing available for ${state.profile.level} level yet`;
+        showView("view-level-empty", "forward");
+        return;
+      }
+
+      const onPay = !$("view-pay").classList.contains("hidden");
+      if (onPay && state.selectedOfferId) {
+        const currentOffer = CFG.offers.find((o) => o.id === state.selectedOfferId);
+        if (currentOffer && currentOffer.tracks.includes(state.profile.ebookKey)) {
+          openPaySection(state.selectedOfferId);
+        } else {
+          renderOffers();
+        }
+      } else {
+        renderOffers();
+      }
+    });
+
+    // Quick switch subjects button on Offers page
+    $("btn-switch-subjects").addEventListener("click", () => {
+      showOnboardStep(3, "back");
     });
 
     // Welcome navigation
@@ -776,7 +1013,19 @@
       }
     });
 
-    // Q1: Name
+    // Q1: Name + live friendly greeting echo
+    const nameEcho = $("name-live-echo");
+    function updateNameEcho() {
+      const clean = $("input-name").value.trim();
+      if (clean.length >= 2) {
+        const first = clean.split(/\s+/)[0];
+        nameEcho.textContent = `Hey ${first}! Ready to jump in?`;
+        nameEcho.classList.remove("hidden");
+      } else {
+        nameEcho.classList.add("hidden");
+      }
+    }
+
     $("form-name").addEventListener("submit", (e) => {
       e.preventDefault();
       const val = $("input-name").value.trim();
@@ -785,6 +1034,7 @@
         $("input-name").classList.add("input-error");
         fb.className = "field-feedback error";
         fb.textContent = "Please enter your name so we can personalize this for you.";
+        shakeElement($("step-name"));
         $("input-name").focus();
         return;
       }
@@ -798,9 +1048,10 @@
     $("input-name").addEventListener("input", () => {
       $("input-name").classList.remove("input-error");
       $("feedback-name").textContent = "";
+      updateNameEcho();
     });
 
-    // Q2: Gender tap cards
+    // Q2: Gender tap cards (kept so registered students list records Male/Female)
     document.querySelectorAll("[data-gender]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.profile.gender = btn.dataset.gender;
@@ -816,29 +1067,45 @@
         const fb = $("feedback-gender");
         fb.className = "field-feedback error";
         fb.textContent = "Tap either Male or Female to continue.";
+        shakeElement($("step-gender"));
         return;
       }
       showOnboardStep(2, "forward");
     });
 
-    // Q3: Level (100 Level only)
+    // Q3: Level tap cards (100, 200, 300, 400 — nothing available yet above 100)
     document.querySelectorAll("[data-level]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.profile.level = "100";
+        state.profile.level = btn.dataset.level;
         $("feedback-level").textContent = "";
         syncLevelCards();
         saveState();
-        setTimeout(() => showOnboardStep(3, "forward"), 220);
+        setTimeout(() => proceedFromLevel(), 220);
       });
     });
 
     $("btn-level-next").addEventListener("click", () => {
+      if (!state.profile.level) {
+        const fb = $("feedback-level");
+        fb.className = "field-feedback error";
+        fb.textContent = "Please tap your current level.";
+        shakeElement($("step-level"));
+        return;
+      }
+      proceedFromLevel();
+    });
+
+    function proceedFromLevel() {
       if (state.profile.level !== "100") {
-        state.profile.level = "100";
-        syncLevelCards();
-        saveState();
+        $("level-empty-title").textContent = `Nothing available for ${state.profile.level} level yet`;
+        showView("view-level-empty", "forward");
+        return;
       }
       showOnboardStep(3, "forward");
+    }
+
+    $("btn-change-level").addEventListener("click", () => {
+      showOnboardStep(2, "back");
     });
 
     // Q4: Subject pair tap cards (Physics + Maths or Biology + Chemistry only)
@@ -858,7 +1125,8 @@
       const fb = $("feedback-course");
       if (!state.profile.course || !state.profile.ebookKey) {
         fb.className = "field-feedback error";
-        fb.textContent = "Please tap Physics + Maths or Biology + Chemistry to continue.";
+        fb.textContent = "Please tap Physics + Maths, Biology + Chemistry, or Both to continue.";
+        shakeElement($("step-course"));
         return;
       }
       fb.textContent = "";
@@ -879,6 +1147,7 @@
       if (!isValidEmailFormat(e1)) {
         $("feedback-email-1").className = "field-feedback error";
         $("feedback-email-1").textContent = "Please enter a valid email address.";
+        shakeElement($("step-email"));
         $("input-email-1").focus();
         return;
       }
@@ -887,6 +1156,7 @@
         $("input-email-2").classList.add("input-error");
         $("feedback-email-2").className = "field-feedback error";
         $("feedback-email-2").textContent = "Please make sure both email boxes match exactly.";
+        shakeElement($("step-email"));
         $("input-email-2").focus();
         return;
       }
@@ -900,51 +1170,26 @@
     // Celebration -> Main offers
     $("btn-enter-main").addEventListener("click", renderOffers);
 
-    // Pay section
+    // Pay section (WhatsApp-only receipt)
     $("btn-pay-back").addEventListener("click", renderOffers);
 
     document.querySelectorAll("[data-copy-target]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const targetEl = $(btn.dataset.copyTarget);
-        if (targetEl) copyText(targetEl.textContent.trim(), btn);
+        if (!targetEl) return;
+        copyText(targetEl.textContent.trim(), btn, btn.dataset.copyLabel);
+        if (btn.id === "copy-account-btn") {
+          state.hasCopiedAccount = true;
+          updatePayChecklist();
+        }
       });
     });
 
-    // File upload
-    const fileInput = $("input-receipt-file");
-    const uploadZone = $("upload-zone");
-
-    fileInput.addEventListener("change", (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (file) handleFileSelected(file);
+    $("whatsapp-receipt-link").addEventListener("click", () => {
+      state.hasOpenedWhatsApp = true;
+      updatePayChecklist();
+      showToast("Opening WhatsApp — attach your receipt and send!");
     });
-
-    ["dragenter", "dragover"].forEach((evName) => {
-      uploadZone.addEventListener(evName, (e) => {
-        e.preventDefault();
-        uploadZone.classList.add("drag-over");
-      });
-    });
-
-    ["dragleave", "drop"].forEach((evName) => {
-      uploadZone.addEventListener(evName, (e) => {
-        e.preventDefault();
-        uploadZone.classList.remove("drag-over");
-      });
-    });
-
-    uploadZone.addEventListener("drop", (e) => {
-      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (file) handleFileSelected(file);
-    });
-
-    $("btn-remove-file").addEventListener("click", clearReceiptFile);
-
-    // Submit receipt
-    $("form-receipt").addEventListener("submit", submitReceipt);
-
-    // Confirmation -> Back to offers
-    $("btn-confirm-offers").addEventListener("click", renderOffers);
   }
 
   // ==================== INIT ====================
