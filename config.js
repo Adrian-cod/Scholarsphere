@@ -26,6 +26,12 @@ window.SITE_CONFIG = {
     whatsappNumber: "2349072312729",
   },
 
+  // Public Supabase connection (protected by Row-Level Security on the database)
+  supabase: {
+    url: "https://edodwjjsiehzyinkddwh.supabase.co",
+    publishableKey: "sb_publishable_w2HEee2TDQ8AqPmpzSSBGg_JGKWmIun",
+  },
+
   // E-book definitions
   ebooks: {
     "physics-maths": {

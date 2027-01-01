@@ -134,17 +134,95 @@
       .replace(/'/g, "&#39;");
   }
 
+  let liveStatus = null;
+
+  function getTutorialLimit() {
+    if (liveStatus && Number.isFinite(Number(liveStatus.tutorialLimit))) {
+      return Number(liveStatus.tutorialLimit);
+    }
+    return CFG.tutorialLimit;
+  }
+
   function getTutorialSpotsTaken() {
-    if (previewSoldOut) return CFG.tutorialLimit;
-    // In Step 3, this reads live from shared online storage.
-    const localTutorialCount = state.receipts.filter(
-      (r) => r.offerId === "tutorial"
-    ).length;
-    return Math.min(CFG.tutorialLimit, CFG.tutorialSpotsTaken + localTutorialCount);
+    if (previewSoldOut) return getTutorialLimit();
+    if (liveStatus && Number.isFinite(Number(liveStatus.tutorialSpotsTaken))) {
+      return Math.min(getTutorialLimit(), Number(liveStatus.tutorialSpotsTaken));
+    }
+    return Math.min(getTutorialLimit(), CFG.tutorialSpotsTaken);
   }
 
   function isTutorialSoldOut() {
-    return getTutorialSpotsTaken() >= CFG.tutorialLimit;
+    if (previewSoldOut) return true;
+    if (liveStatus && typeof liveStatus.isSoldOut === "boolean") {
+      return liveStatus.isSoldOut;
+    }
+    return getTutorialSpotsTaken() >= getTutorialLimit();
+  }
+
+  async function fetchLiveStatus() {
+    if (CFG.supabase && CFG.supabase.url && CFG.supabase.publishableKey) {
+      try {
+        const res = await fetch(`${CFG.supabase.url}/rest/v1/rpc/get_public_tutorial_status`, {
+          method: "POST",
+          headers: {
+            apikey: CFG.supabase.publishableKey,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && Number.isFinite(Number(data.tutorialLimit))) {
+          liveStatus = data;
+        }
+        return;
+      } catch (_) {
+        // Fall back gracefully if offline
+      }
+    }
+    try {
+      const res = await fetch("/api/public/status", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && Number.isFinite(Number(data.tutorialLimit))) {
+        liveStatus = data;
+      }
+    } catch (_) {}
+  }
+
+  function syncStudentProfile() {
+    if (!state.profile.name || !state.profile.email) return;
+    if (CFG.supabase && CFG.supabase.url && CFG.supabase.publishableKey) {
+      fetch(`${CFG.supabase.url}/rest/v1/rpc/register_student`, {
+        method: "POST",
+        headers: {
+          apikey: CFG.supabase.publishableKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          p_name: state.profile.name,
+          p_gender: state.profile.gender,
+          p_level: state.profile.level,
+          p_subjects: state.profile.course,
+          p_ebook_key: state.profile.ebookKey,
+          p_email: state.profile.email,
+        }),
+      }).catch(() => {});
+      return;
+    }
+    fetch("/api/public/students", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: state.profile.name,
+        gender: state.profile.gender,
+        level: state.profile.level,
+        subjects: state.profile.course,
+        ebookKey: state.profile.ebookKey,
+        email: state.profile.email,
+      }),
+    }).catch(() => {});
   }
 
   function getEbookLabel(ebookKey) {
@@ -582,10 +660,11 @@
         "Showing Physics + Maths e-book and small-group tutorial (includes the e-book free).";
     }
 
+    const limit = getTutorialLimit();
     const spotsTaken = getTutorialSpotsTaken();
-    const spotsLeft = Math.max(0, CFG.tutorialLimit - spotsTaken);
-    const soldOut = spotsLeft === 0;
-    const fillPct = Math.min(100, (spotsTaken / CFG.tutorialLimit) * 100);
+    const soldOut = isTutorialSoldOut();
+    const spotsLeft = soldOut ? 0 : Math.max(0, limit - spotsTaken);
+    const fillPct = Math.min(100, (spotsTaken / Math.max(1, limit)) * 100);
 
     const visibleOffers = CFG.offers.filter(
       (offer) => Array.isArray(offer.tracks) && offer.tracks.includes(activeTrack)
@@ -632,7 +711,7 @@
           ? `
             <div class="spots-meter ${cardSoldOut ? "full" : ""}">
               <div class="spots-meter-row">
-                <span>${spotsTaken} of ${CFG.tutorialLimit} spots taken</span>
+                <span>${spotsTaken} of ${limit} spots taken</span>
                 <span>${cardSoldOut ? "Full" : `${spotsLeft} left`}</span>
               </div>
               <div class="spots-track">
@@ -950,6 +1029,7 @@
       state.profile.email = newE1;
       state.profile.completed = true;
       saveState();
+      syncStudentProfile();
       closeEditModal();
       showToast("Details updated!");
 
@@ -1164,14 +1244,21 @@
       state.profile.email = e1;
       state.profile.completed = true;
       saveState();
+      syncStudentProfile();
       showCelebration();
     });
 
     // Celebration -> Main offers
-    $("btn-enter-main").addEventListener("click", renderOffers);
+    $("btn-enter-main").addEventListener("click", async () => {
+      await fetchLiveStatus();
+      renderOffers();
+    });
 
     // Pay section (WhatsApp-only receipt)
-    $("btn-pay-back").addEventListener("click", renderOffers);
+    $("btn-pay-back").addEventListener("click", async () => {
+      await fetchLiveStatus();
+      renderOffers();
+    });
 
     document.querySelectorAll("[data-copy-target]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1194,10 +1281,11 @@
 
   // ==================== INIT ====================
 
-  function init() {
+  async function init() {
     loadState();
     applyBranding();
     bindEvents();
+    await fetchLiveStatus();
 
     // Always start fresh on Welcome 1 when ?reset=1 is passed
     if (urlParams.get("reset") === "1") {

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0e4735" />
+  <title>Private Manager — ScholarSphere</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css?v=1" />
+</head>
+<body>
+  <!-- ==================== PASSWORD LOCK / FIRST-TIME SETUP ==================== -->
+  <section class="auth-screen" id="view-auth" aria-label="Sign in">
+    <div class="auth-card">
+      <div class="auth-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+      </div>
+      <span class="auth-eyebrow">Private App</span>
+      <h1 id="auth-title">Welcome back</h1>
+      <p class="auth-sub" id="auth-subtitle">Sign in with your private manager email and password to unlock your records.</p>
+
+      <form id="form-auth" novalidate>
+        <div class="field-group">
+          <label class="field-label" for="input-auth-email">Email</label>
+          <input type="email" id="input-auth-email" class="text-input" placeholder="you@gmail.com" autocomplete="email" inputmode="email" />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="input-auth-pw" id="label-auth-pw">Password</label>
+          <div class="input-wrap">
+            <input type="password" id="input-auth-pw" class="text-input" placeholder="Enter password" autocomplete="current-password" />
+            <button type="button" class="pw-toggle" id="btn-toggle-pw">Show</button>
+          </div>
+        </div>
+
+        <p class="form-error" id="auth-error" role="alert"></p>
+
+        <button type="submit" class="btn btn-primary btn-full" id="btn-auth-submit">Sign In</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN PRIVATE DASHBOARD ==================== -->
+  <div class="app-wrap hidden" id="view-app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <strong>Private Manager</strong>
+          <span>Linked to Student Site</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="sync-pill" title="Updates automatically with the student website">
+          <span class="sync-dot"></span>
+          <span class="sync-text">Live</span>
+        </div>
+
+        <button type="button" class="icon-btn" id="btn-open-notifs" aria-label="Notifications">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          <span class="notif-badge hidden" id="notif-badge">0</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="btn-open-settings" aria-label="Settings">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="btn-logout" aria-label="Lock app" title="Lock app">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" x2="9" y1="12" y2="12" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <section class="stats-grid" aria-label="Overview stats">
+      <div class="stat-card is-hero">
+        <div class="stat-top">
+          <span class="stat-label">Tutorial Spots</span>
+          <span class="pill-tag pill-live" id="stat-tutorial-pill">Live</span>
+        </div>
+        <div class="stat-value" id="stat-spots">0 / 5</div>
+        <div class="stat-sub" id="stat-spots-sub">5 spots left on student site</div>
+        <div class="spots-track">
+          <div class="spots-fill" id="stat-spots-bar" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">Total Paid</span>
+        </div>
+        <div class="stat-value" id="stat-revenue">₦0</div>
+        <div class="stat-sub" id="stat-orders-count">0 paid orders</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">Students</span>
+        </div>
+        <div class="stat-value" id="stat-students">0</div>
+        <div class="stat-sub" id="stat-gender-split">0 Male · 0 Female</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-top">
+          <span class="stat-label">Drive Pending</span>
+        </div>
+        <div class="stat-value" id="stat-drive-pending">0</div>
+        <div class="stat-sub">Waiting for view-only link</div>
+      </div>
+    </section>
+
+    <!-- Main Records Panel -->
+    <section class="panel-shell">
+      <div class="panel-header">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="orders" id="tab-orders">Paid Orders</button>
+          <button type="button" class="tab-btn" data-tab="students" id="tab-students">Students</button>
+        </div>
+
+        <div class="panel-tools">
+          <input type="search" id="search-input" class="search-input" placeholder="Search name or Gmail..." />
+          <button type="button" class="btn btn-primary" id="btn-open-log-order">+ Log Payment</button>
+        </div>
+      </div>
+
+      <div class="filter-strip" id="filter-strip"></div>
+
+      <div class="list-wrap" id="list-container"></div>
+    </section>
+  </div>
+
+  <!-- ==================== LOG PAYMENT MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modal-order" role="dialog" aria-modal="true" aria-labelledby="order-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="order-modal-title">Log Paid Order</h2>
+        <button type="button" class="icon-btn" data-close-modal="modal-order" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="form-order" novalidate>
+        <div class="field-group">
+          <label class="field-label" for="order-offer">What did they pay for?</label>
+          <select id="order-offer" class="select-input"></select>
+        </div>
+
+        <div class="two-col">
+          <div class="field-group">
+            <label class="field-label" for="order-name">Student name</label>
+            <input type="text" id="order-name" class="text-input" placeholder="e.g. Ada Obi" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="order-gender">Male / Female</label>
+            <select id="order-gender" class="select-input">
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="order-email">Student Gmail</label>
+          <input type="email" id="order-email" class="text-input" placeholder="student@gmail.com" />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="order-notes">Note (optional)</label>
+          <textarea id="order-notes" class="textarea-input" placeholder="e.g. Confirmed Moniepoint transfer on WhatsApp"></textarea>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <strong>Already shared on Google Drive?</strong>
+            <span>Turn on if you already gave view-only access.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="order-drive-shared" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <p class="form-error" id="order-error" role="alert"></p>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-order">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== NOTIFICATIONS MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modal-notifs" role="dialog" aria-modal="true" aria-labelledby="notifs-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="notifs-title">Notifications</h2>
+        <button type="button" class="icon-btn" data-close-modal="modal-notifs" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+        <button type="button" class="btn btn-secondary" id="btn-enable-alerts" style="flex: 1;">Enable phone alerts</button>
+        <button type="button" class="btn btn-secondary" id="btn-mark-all-read">Mark all read</button>
+      </div>
+
+      <div id="notifs-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="settings-title">Website Settings</h2>
+        <button type="button" class="icon-btn" data-close-modal="modal-settings" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="form-settings">
+        <div class="two-col">
+          <div class="field-group">
+            <label class="field-label" for="setting-limit">Tutorial spot limit</label>
+            <input type="number" id="setting-limit" class="text-input" min="1" max="50" value="5" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="setting-offset">Extra spots already filled</label>
+            <input type="number" id="setting-offset" class="text-input" min="0" max="50" value="0" />
+          </div>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <strong>Force Tutorial "Sold Out"</strong>
+            <span>Immediately closes tutorial spots on the student website.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="setting-manual-soldout" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Save Website Settings</button>
+      </form>
+
+      <div style="margin: 22px 0 16px; border-top: 1px solid var(--border); padding-top: 18px;">
+        <h3 style="margin: 0 0 10px; font-size: 0.98rem;">Change Password</h3>
+        <form id="form-change-pw">
+          <div class="two-col">
+            <div class="field-group">
+              <label class="field-label" for="pw-new">New password</label>
+              <input type="password" id="pw-new" class="text-input" placeholder="Min. 6 characters" autocomplete="new-password" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="pw-new-confirm">Confirm new password</label>
+              <input type="password" id="pw-new-confirm" class="text-input" placeholder="Type again" autocomplete="new-password" />
+            </div>
+          </div>
+          <p class="form-error" id="pw-change-error" role="alert"></p>
+          <button type="submit" class="btn btn-secondary btn-full">Update Password</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/config.js?v=2"></script>
+  <script src="/app.js?v=2"></script>
+</body>
+</html>
