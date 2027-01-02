@@ -40,11 +40,13 @@
   const state = {
     session: null, // { access_token, refresh_token, expires_at, email }
     dashboard: null,
-    activeTab: "orders", // "orders" | "students"
+    activeTab: "orders", // "orders" | "receipts" | "students"
     orderFilter: "all", // "all" | "pending" | "shared"
+    receiptFilter: "all", // "all" | "pending" | "approved" | "rejected"
     studentFilter: "all", // "all" | "Male" | "Female"
     searchQuery: "",
     lastUnreadIds: new Set(),
+    signedUrlCache: new Map(), // imagePath -> { url, expiresAt }
     pollTimer: null,
   };
 
@@ -200,7 +202,7 @@
 
   // ==================== DASHBOARD & NOTIFICATIONS ====================
 
-  function buildDashboard(settingsRow, students, orders, notifications) {
+  function buildDashboard(settingsRow, students, orders, notifications, receipts) {
     const settings = {
       tutorialLimit: Math.max(1, Number(settingsRow?.tutorial_limit) || 5),
       manualSoldOut: Boolean(settingsRow?.manual_sold_out),
@@ -236,6 +238,22 @@
       createdAt: o.created_at,
     }));
 
+    const mappedReceipts = (receipts || []).map((r) => ({
+      id: r.id,
+      ref: r.ref || "",
+      studentName: r.student_name || "Student",
+      gender: r.gender || "",
+      level: r.level || "100",
+      subjects: r.subjects || "",
+      email: r.email || "",
+      offerId: r.offer_id || "",
+      offerTitle: r.offer_title || "",
+      amount: Number(r.amount) || 0,
+      imagePath: r.image_path || "",
+      status: r.status || "pending",
+      createdAt: r.created_at,
+    }));
+
     const mappedNotifs = (notifications || []).map((n) => ({
       id: n.id,
       title: n.title,
@@ -258,6 +276,7 @@
         totalPaidOrders: activeOrders.length,
         totalRevenue: activeOrders.reduce((s, o) => s + o.amount, 0),
         pendingDriveCount: activeOrders.filter((o) => !o.driveShared).length,
+        pendingReceiptsCount: mappedReceipts.filter((r) => r.status === "pending").length,
         unreadNotifications: mappedNotifs.filter((n) => !n.read).length,
         tutorialLimit: settings.tutorialLimit,
         tutorialSpotsTaken: taken,
@@ -269,21 +288,23 @@
       offerCatalog: CFG.offerCatalog,
       students: mappedStudents,
       orders: mappedOrders,
+      receipts: mappedReceipts,
       notifications: mappedNotifs,
     };
   }
 
   async function loadDashboard(isInitial) {
     try {
-      const [settingsRows, students, orders, notifications] = await Promise.all([
+      const [settingsRows, students, orders, notifications, receipts] = await Promise.all([
         sbFetch("/rest/v1/settings?id=eq.1&select=*"),
         sbFetch("/rest/v1/students?select=*&order=created_at.desc"),
         sbFetch("/rest/v1/orders?select=*&order=created_at.desc"),
         sbFetch("/rest/v1/notifications?select=*&order=created_at.desc&limit=50"),
+        sbFetch("/rest/v1/receipts?select=*&order=created_at.desc").catch(() => []),
       ]);
 
       const settingsRow = Array.isArray(settingsRows) ? settingsRows[0] : null;
-      const data = buildDashboard(settingsRow, students, orders, notifications);
+      const data = buildDashboard(settingsRow, students, orders, notifications, receipts);
       const prevUnreadIds = new Set(state.lastUnreadIds);
       state.dashboard = data;
 
@@ -358,11 +379,24 @@
     }
 
     $("tab-orders").classList.toggle("active", state.activeTab === "orders");
+    $("tab-receipts")?.classList.toggle("active", state.activeTab === "receipts");
     $("tab-students").classList.toggle("active", state.activeTab === "students");
+
+    const rBadge = $("receipts-tab-count");
+    if (rBadge) {
+      if (s.pendingReceiptsCount > 0) {
+        rBadge.textContent = s.pendingReceiptsCount > 9 ? "9+" : String(s.pendingReceiptsCount);
+        rBadge.classList.remove("hidden");
+      } else {
+        rBadge.classList.add("hidden");
+      }
+    }
 
     renderFilters();
     if (state.activeTab === "orders") {
       renderOrders();
+    } else if (state.activeTab === "receipts") {
+      renderReceipts();
     } else {
       renderStudents();
     }
@@ -386,6 +420,25 @@
       strip.querySelectorAll("[data-order-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
           state.orderFilter = btn.dataset.orderFilter;
+          renderDashboard();
+        });
+      });
+    } else if (state.activeTab === "receipts") {
+      const filters = [
+        { id: "all", label: "All receipts" },
+        { id: "pending", label: "Pending" },
+        { id: "approved", label: "Approved" },
+        { id: "rejected", label: "Rejected" },
+      ];
+      strip.innerHTML = filters
+        .map(
+          (f) =>
+            `<button type="button" class="filter-chip ${state.receiptFilter === f.id ? "active" : ""}" data-receipt-filter="${f.id}">${f.label}</button>`
+        )
+        .join("");
+      strip.querySelectorAll("[data-receipt-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.receiptFilter = btn.dataset.receiptFilter;
           renderDashboard();
         });
       });
@@ -510,6 +563,274 @@
           });
           await loadDashboard(true);
           showToast("Payment removed");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+  }
+
+  async function getReceiptSignedUrl(imagePath) {
+    if (!imagePath) return "";
+    const cached = state.signedUrlCache.get(imagePath);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.url;
+    }
+    const encodedPath = imagePath
+      .split("/")
+      .map((seg) => encodeURIComponent(seg))
+      .join("/");
+    try {
+      const data = await sbFetch(`/storage/v1/object/sign/receipts/${encodedPath}`, {
+        method: "POST",
+        body: JSON.stringify({ expiresIn: 3600 }),
+      });
+      const signed = data && (data.signedURL || data.signedUrl);
+      if (!signed) return "";
+      const fullUrl = signed.startsWith("http")
+        ? signed
+        : signed.startsWith("/storage/v1")
+        ? `${CFG.supabaseUrl}${signed}`
+        : `${CFG.supabaseUrl}/storage/v1${signed.startsWith("/") ? "" : "/"}${signed}`;
+      state.signedUrlCache.set(imagePath, {
+        url: fullUrl,
+        expiresAt: Date.now() + 50 * 60 * 1000,
+      });
+      return fullUrl;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function openReceiptLightbox(url, caption) {
+    const modal = $("modal-receipt-lightbox");
+    const img = $("receipt-lightbox-img");
+    const cap = $("receipt-lightbox-caption");
+    if (!modal || !img || !url) return;
+    img.src = url;
+    if (cap) cap.textContent = caption || "";
+    modal.classList.remove("hidden");
+  }
+
+  function closeReceiptLightbox() {
+    const modal = $("modal-receipt-lightbox");
+    if (!modal) return;
+    modal.classList.add("hidden");
+  }
+
+  function renderReceipts() {
+    const container = $("list-container");
+    const q = state.searchQuery.trim().toLowerCase();
+    const receipts = (state.dashboard.receipts || []).filter((r) => {
+      if (state.receiptFilter !== "all" && r.status !== state.receiptFilter) return false;
+      if (q) {
+        const hay = `${r.studentName} ${r.email} ${r.offerTitle} ${r.ref} ${r.subjects}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!receipts.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <strong>No uploaded receipts yet</strong>
+          When a student attaches their transfer screenshot before opening WhatsApp, it will appear here for you to inspect and approve.
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = receipts
+      .map((r) => {
+        const genderPill =
+          r.gender === "Male"
+            ? `<span class="pill-tag pill-male">Male</span>`
+            : r.gender === "Female"
+            ? `<span class="pill-tag pill-female">Female</span>`
+            : "";
+        const statusPill =
+          r.status === "approved"
+            ? `<span class="pill-tag pill-done">Approved</span>`
+            : r.status === "rejected"
+            ? `<span class="pill-tag pill-rejected">Rejected</span>`
+            : `<span class="pill-tag pill-pending">Pending Review</span>`;
+
+        const canApprove = r.status === "pending" || r.status === "rejected";
+        const canReject = r.status === "pending";
+
+        return `
+          <div class="row-card" data-receipt-row="${escapeHtml(r.id)}">
+            <div class="row-main">
+              <button type="button" class="receipt-thumb-btn" data-receipt-thumb="${escapeHtml(r.id)}" data-image-path="${escapeHtml(r.imagePath)}" data-caption="${escapeHtml(`${r.studentName} · ${r.offerTitle} · ${formatNaira(r.amount)}`)}" aria-label="View receipt image">
+                <span>...</span>
+              </button>
+              <div class="row-info">
+                <div class="row-title-line">
+                  <strong>${escapeHtml(r.studentName)}</strong>
+                  ${genderPill}
+                  ${statusPill}
+                </div>
+                <div class="row-meta">
+                  ${escapeHtml(r.offerTitle)} · ${escapeHtml(r.email)} · ${formatTime(r.createdAt)}
+                  ${r.ref ? `<br/>Ref: ${escapeHtml(r.ref)}${r.subjects ? ` · ${escapeHtml(r.subjects)}` : ""}` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="row-amount">${formatNaira(r.amount)}</div>
+            <div class="row-actions">
+              <button type="button" class="mini-btn" data-copy-email="${escapeHtml(r.email)}">Copy Gmail</button>
+              ${
+                canApprove
+                  ? `<button type="button" class="mini-btn is-primary" data-approve-receipt="${escapeHtml(r.id)}">Approve &amp; Mark Paid</button>`
+                  : ""
+              }
+              ${
+                canReject
+                  ? `<button type="button" class="mini-btn" data-reject-receipt="${escapeHtml(r.id)}">Reject</button>`
+                  : ""
+              }
+              <button type="button" class="btn btn-danger-ghost" data-delete-receipt="${escapeHtml(r.id)}">Remove</button>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Load authenticated signed thumbnail URLs for each receipt image
+    container.querySelectorAll("[data-receipt-thumb]").forEach(async (btn) => {
+      const path = btn.dataset.imagePath;
+      if (!path) {
+        btn.classList.add("is-missing");
+        btn.textContent = "No img";
+        return;
+      }
+      const url = await getReceiptSignedUrl(path);
+      if (!url) {
+        btn.classList.add("is-missing");
+        btn.textContent = "Locked";
+        return;
+      }
+      btn.innerHTML = `<img src="${escapeHtml(url)}" alt="Receipt thumbnail" loading="lazy" />`;
+      btn.dataset.signedUrl = url;
+      btn.addEventListener("click", () => {
+        openReceiptLightbox(url, btn.dataset.caption);
+      });
+    });
+
+    container.querySelectorAll("[data-copy-email]").forEach((btn) => {
+      btn.addEventListener("click", () => copyGmail(btn.dataset.copyEmail));
+    });
+
+    container.querySelectorAll("[data-approve-receipt]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const r = (state.dashboard.receipts || []).find((x) => x.id === btn.dataset.approveReceipt);
+        if (!r) return;
+        const offer = CFG.offerCatalog.find((o) => o.id === r.offerId) || {
+          id: r.offerId || "physics-maths",
+          title: r.offerTitle || "Offer",
+          price: r.amount || 0,
+          type: (r.offerId || "").startsWith("tutorial") ? "tutorial" : "ebook",
+          tutorialSlots: (r.offerId || "").startsWith("tutorial") ? 1 : 0,
+        };
+
+        btn.disabled = true;
+        btn.textContent = "Approving...";
+        try {
+          let existing = (state.dashboard.students || []).find((st) => st.email === r.email);
+          let studentId = existing ? existing.id : null;
+          if (!studentId && r.email) {
+            const inferredKey =
+              (r.subjects || "").toLowerCase().includes("both") || (r.offerId || "").includes("both")
+                ? "both"
+                : (r.subjects || "").toLowerCase().includes("bio") || (r.offerId || "").includes("bc")
+                ? "bio-chem"
+                : "physics-maths";
+            const stuRows = await sbFetch("/rest/v1/students", {
+              method: "POST",
+              headers: { Prefer: "return=representation" },
+              body: JSON.stringify({
+                name: r.studentName,
+                gender: r.gender,
+                level: r.level || "100",
+                subjects: r.subjects || "Physics + Maths",
+                ebook_key: inferredKey,
+                email: r.email,
+              }),
+            });
+            if (Array.isArray(stuRows) && stuRows[0]) studentId = stuRows[0].id;
+          }
+
+          await sbFetch("/rest/v1/orders", {
+            method: "POST",
+            body: JSON.stringify({
+              ref: r.ref || `SS-${String(Math.floor(100000 + Math.random() * 900000))}`,
+              student_id: studentId,
+              student_name: r.studentName,
+              gender: r.gender,
+              email: r.email,
+              offer_id: offer.id,
+              offer_title: offer.title,
+              offer_type: offer.type,
+              amount: Number(r.amount || offer.price) || 0,
+              tutorial_slots: offer.tutorialSlots,
+              drive_shared: false,
+              notes: "Approved from uploaded receipt",
+              status: "paid",
+            }),
+          });
+
+          await sbFetch(`/rest/v1/receipts?id=eq.${encodeURIComponent(r.id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "approved" }),
+          });
+
+          await loadDashboard(true);
+          showToast("Receipt approved & added to Paid Orders!");
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "Approve & Mark Paid";
+          showToast(err.message);
+        }
+      });
+    });
+
+    container.querySelectorAll("[data-reject-receipt]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!confirm("Mark this receipt as rejected?")) return;
+        try {
+          await sbFetch(`/rest/v1/receipts?id=eq.${encodeURIComponent(btn.dataset.rejectReceipt)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "rejected" }),
+          });
+          await loadDashboard(true);
+          showToast("Receipt marked rejected");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+
+    container.querySelectorAll("[data-delete-receipt]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const r = (state.dashboard.receipts || []).find((x) => x.id === btn.dataset.deleteReceipt);
+        if (!r) return;
+        if (!confirm("Remove this uploaded receipt and its image?")) return;
+        try {
+          await sbFetch(`/rest/v1/receipts?id=eq.${encodeURIComponent(r.id)}`, {
+            method: "DELETE",
+          });
+          if (r.imagePath) {
+            const encodedPath = r.imagePath
+              .split("/")
+              .map((seg) => encodeURIComponent(seg))
+              .join("/");
+            sbFetch(`/storage/v1/object/receipts/${encodedPath}`, {
+              method: "DELETE",
+            }).catch(() => {});
+            state.signedUrlCache.delete(r.imagePath);
+          }
+          await loadDashboard(true);
+          showToast("Receipt removed");
         } catch (err) {
           showToast(err.message);
         }
@@ -737,6 +1058,10 @@
       state.activeTab = "orders";
       renderDashboard();
     });
+    $("tab-receipts")?.addEventListener("click", () => {
+      state.activeTab = "receipts";
+      renderDashboard();
+    });
     $("tab-students").addEventListener("click", () => {
       state.activeTab = "students";
       renderDashboard();
@@ -744,6 +1069,15 @@
     $("search-input").addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
       renderDashboard();
+    });
+
+    // Receipt Lightbox close
+    $("btn-close-receipt-lightbox")?.addEventListener("click", closeReceiptLightbox);
+    $("modal-receipt-lightbox")?.addEventListener("click", (e) => {
+      if (e.target === $("modal-receipt-lightbox")) closeReceiptLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeReceiptLightbox();
     });
 
     // Open modals

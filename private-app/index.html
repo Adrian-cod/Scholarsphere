@@ -15,7 +15,7 @@
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/styles.css?v=1" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
 </head>
 <body>
   <!-- ==================== PASSWORD LOCK / FIRST-TIME SETUP ==================== -->
@@ -143,6 +143,7 @@
       <div class="panel-header">
         <div class="tabs" role="tablist">
           <button type="button" class="tab-btn active" data-tab="orders" id="tab-orders">Paid Orders</button>
+          <button type="button" class="tab-btn" data-tab="receipts" id="tab-receipts">Receipts<span class="tab-count hidden" id="receipts-tab-count">0</span></button>
           <button type="button" class="tab-btn" data-tab="students" id="tab-students">Students</button>
         </div>
 
@@ -295,9 +296,18 @@
     </div>
   </div>
 
+  <!-- ==================== RECEIPT IMAGE ZOOM LIGHTBOX ==================== -->
+  <div class="lightbox hidden" id="modal-receipt-lightbox" role="dialog" aria-modal="true" aria-label="Receipt image preview">
+    <button type="button" class="lightbox-close" id="btn-close-receipt-lightbox" aria-label="Close preview">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+    <img id="receipt-lightbox-img" src="" alt="Uploaded payment receipt screenshot" />
+    <div class="lightbox-caption" id="receipt-lightbox-caption"></div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/config.js?v=2"></script>
-  <script src="/app.js?v=2"></script>
+  <script src="/config.js?v=3"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>

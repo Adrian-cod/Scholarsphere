@@ -48,6 +48,8 @@
     selectedOfferId: null,
     hasCopiedAccount: false,
     hasOpenedWhatsApp: false,
+    receiptUpload: null, // { file, dataUrl, ref, imagePath, uploadedToCloud }
+    isUploadingReceipt: false,
     profile: {
       name: "",
       gender: "",
@@ -794,6 +796,205 @@
 
   // ==================== PAYMENT SECTION (REDESIGNED CHECKOUT) ====================
 
+  function buildWhatsAppReceiptUrl(offer, ref) {
+    const lines = ["Hello, I just made a bank transfer. Here is my receipt:"];
+    if (ref) lines.push(`Ref: ${ref}`);
+    lines.push(
+      `Paid for: ${offer.title}`,
+      `Amount: ${formatNaira(offer.price)}`,
+      `Name: ${state.profile.name}`,
+      `Male/Female: ${state.profile.gender}`,
+      `Level: ${state.profile.level} Level`,
+      `Subjects: ${state.profile.course}`,
+      `Gmail: ${state.profile.email}`
+    );
+    if (state.receiptUpload) {
+      lines.push("Receipt image: Uploaded on website (also attaching here)");
+    }
+    return `https://wa.me/${CFG.payment.whatsappNumber}?text=${encodeURIComponent(lines.join("\n"))}`;
+  }
+
+  function setReceiptStatusPill(text, mode) {
+    const pill = $("receipt-upload-status");
+    if (!pill) return;
+    pill.textContent = text;
+    pill.classList.remove("is-uploading", "is-done");
+    if (mode === "uploading") pill.classList.add("is-uploading");
+    if (mode === "done") pill.classList.add("is-done");
+  }
+
+  function setWhatsAppLocked(locked) {
+    const link = $("whatsapp-receipt-link");
+    const lockIcon = $("wa-btn-lock-icon");
+    const chatIcon = $("wa-btn-chat-icon");
+    const label = $("wa-btn-label");
+    const footnote = $("wa-btn-footnote");
+    if (!link) return;
+
+    link.classList.toggle("is-locked", locked);
+    link.setAttribute("aria-disabled", String(locked));
+    if (lockIcon) lockIcon.classList.toggle("hidden", !locked);
+    if (chatIcon) chatIcon.classList.toggle("hidden", locked);
+    if (label) {
+      label.textContent = locked
+        ? "Upload receipt image to unlock WhatsApp"
+        : "Send Receipt on WhatsApp";
+    }
+    if (footnote) {
+      footnote.textContent = locked
+        ? "Upload your transfer screenshot above to unlock WhatsApp. Your details will be pre-filled automatically."
+        : "Receipt attached! Tap the green button to open WhatsApp with your details pre-filled.";
+    }
+  }
+
+  function resetPayReceiptUpload() {
+    state.receiptUpload = null;
+    state.isUploadingReceipt = false;
+    const input = $("pay-receipt-input");
+    if (input) input.value = "";
+    const zone = $("pay-upload-zone");
+    const preview = $("pay-upload-preview");
+    const img = $("pay-preview-img");
+    if (zone) zone.classList.remove("hidden", "drag-over");
+    if (preview) preview.classList.add("hidden");
+    if (img) img.removeAttribute("src");
+    setReceiptStatusPill("Required", "required");
+    setWhatsAppLocked(true);
+  }
+
+  function openPayLightbox(src) {
+    const lb = $("pay-receipt-lightbox");
+    const img = $("pay-lightbox-img");
+    if (!lb || !img || !src) return;
+    img.src = src;
+    lb.classList.remove("hidden");
+  }
+
+  function closePayLightbox() {
+    const lb = $("pay-receipt-lightbox");
+    if (!lb) return;
+    lb.classList.add("hidden");
+  }
+
+  async function uploadReceiptToSupabase(file, offer, ref) {
+    if (!CFG.supabase || !CFG.supabase.url || !CFG.supabase.publishableKey) {
+      return { ok: false, path: "" };
+    }
+    const rawExt = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const ext = ["jpg", "jpeg", "png", "webp", "gif"].includes(rawExt) ? rawExt : "jpg";
+    const safeName = `${ref}-${Date.now()}.${ext}`;
+
+    const uploadRes = await fetch(`${CFG.supabase.url}/storage/v1/object/receipts/${encodeURIComponent(safeName)}`, {
+      method: "POST",
+      headers: {
+        apikey: CFG.supabase.publishableKey,
+        "Content-Type": file.type || "image/jpeg",
+      },
+      body: file,
+    });
+
+    if (!uploadRes.ok) {
+      return { ok: false, path: "" };
+    }
+
+    const rpcRes = await fetch(`${CFG.supabase.url}/rest/v1/rpc/submit_receipt`, {
+      method: "POST",
+      headers: {
+        apikey: CFG.supabase.publishableKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        p_ref: ref,
+        p_name: state.profile.name,
+        p_gender: state.profile.gender,
+        p_level: state.profile.level,
+        p_subjects: state.profile.course,
+        p_email: state.profile.email,
+        p_offer_id: offer.id,
+        p_offer_title: offer.title,
+        p_amount: offer.price,
+        p_image_path: safeName,
+      }),
+    });
+
+    if (!rpcRes.ok) {
+      return { ok: false, path: safeName };
+    }
+
+    return { ok: true, path: safeName };
+  }
+
+  function handlePayReceiptFile(file) {
+    if (!file) return;
+    const offer = CFG.offers.find((o) => o.id === state.selectedOfferId);
+    if (!offer) return;
+
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const isImage = allowed.includes(file.type) || (file.type && file.type.startsWith("image/"));
+    if (!isImage) {
+      shakeElement($("pay-upload-block"));
+      showToast("Please choose a receipt image (JPG, PNG, or WebP).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      shakeElement($("pay-upload-block"));
+      showToast("Image is too large. Please keep it under 5 MB.");
+      return;
+    }
+
+    const ref = `SS-${String(Math.floor(100000 + Math.random() * 900000))}`;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = String(ev.target?.result || "");
+      state.receiptUpload = {
+        file,
+        dataUrl,
+        ref,
+        imagePath: "",
+        uploadedToCloud: false,
+      };
+      state.isUploadingReceipt = true;
+
+      $("pay-preview-img").src = dataUrl;
+      $("pay-preview-name").textContent = file.name || `${ref}.jpg`;
+      $("pay-preview-sub").textContent = `Ref: ${ref} · Tap image to zoom`;
+      $("pay-upload-zone").classList.add("hidden");
+      $("pay-upload-preview").classList.remove("hidden");
+
+      // Unlock WhatsApp immediately so a student is never blocked even if offline/SQL pending
+      $("whatsapp-receipt-link").href = buildWhatsAppReceiptUrl(offer, ref);
+      setWhatsAppLocked(false);
+      setReceiptStatusPill("Uploading...", "uploading");
+
+      try {
+        const result = await uploadReceiptToSupabase(file, offer, ref);
+        // Ensure user hasn't removed or replaced the file while uploading
+        if (!state.receiptUpload || state.receiptUpload.ref !== ref) return;
+        state.receiptUpload.imagePath = result.path;
+        state.receiptUpload.uploadedToCloud = result.ok;
+        if (result.ok) {
+          setReceiptStatusPill("Saved ✓", "done");
+          $("pay-preview-sub").textContent = `Ref: ${ref} · Saved · Tap to zoom`;
+          showToast("Receipt uploaded! WhatsApp is unlocked.");
+        } else {
+          setReceiptStatusPill("Attached ✓", "done");
+          $("pay-preview-sub").textContent = `Ref: ${ref} · Attached · Tap to zoom`;
+          showToast("Receipt attached! Tap WhatsApp to send it.");
+        }
+      } catch (_) {
+        if (!state.receiptUpload || state.receiptUpload.ref !== ref) return;
+        setReceiptStatusPill("Attached ✓", "done");
+        $("pay-preview-sub").textContent = `Ref: ${ref} · Attached · Tap to zoom`;
+        showToast("Receipt attached! Tap WhatsApp to send it.");
+      } finally {
+        if (state.receiptUpload && state.receiptUpload.ref === ref) {
+          state.isUploadingReceipt = false;
+        }
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
   function openPaySection(offerId) {
     const offer = CFG.offers.find((o) => o.id === offerId);
     if (!offer) return;
@@ -821,19 +1022,9 @@
     $("pay-account-name").textContent = CFG.payment.accountName;
     $("pay-receipt-number").textContent = CFG.payment.receiptNumber;
 
-    const waMsg = encodeURIComponent(
-      [
-        "Hello, I just made a bank transfer. Here is my receipt:",
-        `Paid for: ${offer.title}`,
-        `Amount: ${formatNaira(offer.price)}`,
-        `Name: ${state.profile.name}`,
-        `Male/Female: ${state.profile.gender}`,
-        `Level: ${state.profile.level} Level`,
-        `Subjects: ${state.profile.course}`,
-        `Gmail: ${state.profile.email}`,
-      ].join("\n")
-    );
-    $("whatsapp-receipt-link").href = `https://wa.me/${CFG.payment.whatsappNumber}?text=${waMsg}`;
+    // Require receipt image upload before unlocking WhatsApp button
+    resetPayReceiptUpload();
+    $("whatsapp-receipt-link").href = buildWhatsAppReceiptUrl(offer, "");
 
     state.hasCopiedAccount = false;
     state.hasOpenedWhatsApp = false;
@@ -1254,10 +1445,58 @@
       renderOffers();
     });
 
-    // Pay section (WhatsApp-only receipt)
+    // Pay section (required receipt image upload before WhatsApp)
     $("btn-pay-back").addEventListener("click", async () => {
       await fetchLiveStatus();
       renderOffers();
+    });
+
+    const uploadInput = $("pay-receipt-input");
+    const uploadZone = $("pay-upload-zone");
+    if (uploadInput) {
+      uploadInput.addEventListener("change", () => {
+        const file = uploadInput.files && uploadInput.files[0];
+        if (file) handlePayReceiptFile(file);
+      });
+    }
+    if (uploadZone) {
+      ["dragenter", "dragover"].forEach((evt) => {
+        uploadZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          uploadZone.classList.add("drag-over");
+        });
+      });
+      ["dragleave", "drop"].forEach((evt) => {
+        uploadZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          uploadZone.classList.remove("drag-over");
+        });
+      });
+      uploadZone.addEventListener("drop", (e) => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handlePayReceiptFile(file);
+      });
+    }
+
+    $("btn-remove-pay-receipt")?.addEventListener("click", () => {
+      const offer = CFG.offers.find((o) => o.id === state.selectedOfferId);
+      resetPayReceiptUpload();
+      if (offer) $("whatsapp-receipt-link").href = buildWhatsAppReceiptUrl(offer, "");
+      showToast("Receipt removed. Upload a new one to unlock WhatsApp.");
+    });
+
+    $("btn-zoom-pay-receipt")?.addEventListener("click", () => {
+      if (state.receiptUpload && state.receiptUpload.dataUrl) {
+        openPayLightbox(state.receiptUpload.dataUrl);
+      }
+    });
+
+    $("pay-lightbox-close")?.addEventListener("click", closePayLightbox);
+    $("pay-receipt-lightbox")?.addEventListener("click", (e) => {
+      if (e.target === $("pay-receipt-lightbox")) closePayLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closePayLightbox();
     });
 
     document.querySelectorAll("[data-copy-target]").forEach((btn) => {
@@ -1272,10 +1511,16 @@
       });
     });
 
-    $("whatsapp-receipt-link").addEventListener("click", () => {
+    $("whatsapp-receipt-link").addEventListener("click", (e) => {
+      if (!state.receiptUpload) {
+        e.preventDefault();
+        shakeElement($("pay-upload-block"));
+        showToast("Please upload your receipt image first!");
+        return;
+      }
       state.hasOpenedWhatsApp = true;
       updatePayChecklist();
-      showToast("Opening WhatsApp — attach your receipt and send!");
+      showToast("Opening WhatsApp — tap Send to complete!");
     });
   }
 

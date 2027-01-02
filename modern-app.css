@@ -702,3 +702,182 @@ body.is-app-mode .seg-btn.active {
     height: 30px;
   }
 }
+
+/* ---------- Required Receipt Image Upload (Unlocks WhatsApp) ---------- */
+
+.pay-upload-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pay-upload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.req-dot {
+  color: #dc2626;
+}
+
+.upload-status-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: #fef3f2;
+  border: 1px solid #fecdca;
+  color: #b42318;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.upload-status-pill.is-uploading {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.upload-status-pill.is-done {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.pay-upload-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1.5px dashed #b9cec4;
+  background: #f6faf8;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.16s ease;
+}
+
+.pay-upload-zone:hover,
+.pay-upload-zone.drag-over {
+  border-color: #0e4735;
+  background: #ecf5f0;
+  transform: translateY(-1px);
+}
+
+.pay-upload-zone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pay-upload-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #e2f0e9;
+  color: #0e4735;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.pay-upload-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pay-upload-copy strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #0f1916;
+}
+
+.pay-upload-copy span {
+  font-size: 0.78rem;
+  color: #64756f;
+}
+
+.pay-upload-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+}
+
+.pay-preview-thumb {
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+  flex-shrink: 0;
+  cursor: zoom-in;
+}
+
+.pay-preview-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pay-preview-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pay-preview-meta strong {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0f1916;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pay-preview-meta span {
+  font-size: 0.76rem;
+  color: #047857;
+  font-weight: 600;
+}
+
+.pay-remove-btn {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid #fecdca;
+  background: #ffffff;
+  color: #b42318;
+  font-size: 0.76rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pay-remove-btn:hover {
+  background: #fef3f2;
+}
+
+/* Locked WhatsApp Button State until receipt image is attached */
+body.is-app-mode .btn-whatsapp.is-locked {
+  background: #d8e2de;
+  color: #53655e;
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
+body.is-app-mode .btn-whatsapp.is-locked:hover {
+  background: #d0dbd6;
+  transform: none;
+  box-shadow: none;
+}

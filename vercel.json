@@ -4,7 +4,8 @@
     { "source": "/private-app", "destination": "/", "permanent": false },
     { "source": "/private-app/:path*", "destination": "/", "permanent": false },
     { "source": "/server.js", "destination": "/", "permanent": false },
-    { "source": "/supabase-schema.sql", "destination": "/", "permanent": false }
+    { "source": "/supabase-schema.sql", "destination": "/", "permanent": false },
+    { "source": "/supabase-receipts-update.sql", "destination": "/", "permanent": false }
   ],
   "headers": [
     {
